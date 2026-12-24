@@ -1,0 +1,41 @@
+name: Inspect Actions storage
+on:
+  push:
+    branches: [ops/storage-audit-20261224]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import urllib.request as u, json, os, pathlib, shutil, subprocess
+          def api(path,method='GET'):
+           req=u.Request('https://api.github.com/repos/What10Things/englishasasecondlanguage/'+path,headers={'Authorization':'Bearer '+os.environ['GH_TOKEN']},method=method)
+           with u.urlopen(req,timeout=30) as r:return json.load(r) if method=='GET' else r.status
+          def artifacts():
+           out=[]
+           for i in range(1,50):
+            page=api('actions/artifacts?per_page=100&page='+str(i))['artifacts']
+            out.extend(x for x in page if not x['expired'])
+            if len(page)<100:break
+           return out
+          aa=artifacts()
+          print('total',len(aa),sum(x['size_in_bytes'] for x in aa))
+          for x in sorted(aa,key=lambda a:-a['size_in_bytes'])[:24]:print(x['id'],x['name'],x['size_in_bytes'],x['created_at'][:10],x['expires_at'][:10],x['workflow_run']['head_branch'])
+          files=api('contents/.github/workflows?ref=main')
+          print('workflows',len(files))
+          import base64
+          for f in files:
+           if not f['name'].endswith(('.yml','.yaml')):continue
+           s=base64.b64decode(api('git/blobs/'+f['sha'])['content']).decode()
+           lines=[l.strip() for l in s.splitlines() if any(w in l.lower() for w in ['upload-artifact','download-artifact','retention-days','gh run download'])]
+           print(f['name'],lines)
+          
+          PY
