@@ -117,7 +117,7 @@ jobs:
           path: |
             deploy/private_products/build-report.json
             deploy/browser-evidence/
-          retention-days: 14
+          retention-days: 1
 
       - name: Validate deployment secrets
         env:
